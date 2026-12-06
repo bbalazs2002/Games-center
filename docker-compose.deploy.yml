@@ -1,24 +1,19 @@
-# Éles szerveren élő compose-fájl a games-center-app-hoz — lásd
-# docs/deployment-specifikacio.md §7. NEM definiál Postgres szolgáltatást
-# (az a /var/www/database alatti, ettől teljesen független docker-compose.yml
-# felelőssége, §6) — a "shared-infra" hálózaton keresztül csatlakozik hozzá.
-#
-# Build-időben szükséges argumentumok (a deploy workflow adja át, lásd
-# .github/workflows/deploy.yml): ENABLED_GAMES, VITE_BASE_PATH,
-# VITE_SERVER_URL — ezek a kliens bundle-be égnek be, futásidejű env-ként
-# nem elegendők.
+# Release compose file for the Installer — see docs/installer-kompatibilitas-specifikacio.md §3.4
+# and the Installer's docs/release-contract.md. The installer does NOT edit this file: it passes
+# APP_VERSION, PORT and DB_NETWORK through `shared/compose.env` and links `.env.production`
+# (DATABASE_URL, JWT_SECRET, BASE_PATH, ENABLED_GAMES, NODE_ENV) next to it. Only `image:` — a
+# `build:` key blocks the installation. No volumes: the server writes no files.
 services:
   app:
-    build: .
-    restart: unless-stopped
+    image: games-center:${APP_VERSION}
     env_file: .env.production
     ports:
-      # Csak a loopback-interfészen — a konténer kizárólag a hoszton futó
-      # Apache-ról érhető el, az internet felől közvetlenül nem.
-      - "127.0.0.1:2567:2567"
-    networks:
-      - shared-infra
+      # Loopback only — reachable from the host's Apache, never directly from the internet.
+      - "127.0.0.1:${PORT}:${PORT}"
+    networks: [db]
+    restart: unless-stopped
 
 networks:
-  shared-infra:
+  db:
     external: true
+    name: "${DB_NETWORK}"

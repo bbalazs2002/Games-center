@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "name": "games-center",
+  "displayName": "Games Center",
+  "image": { "name": "games-center" },
+  "compose": { "file": "docker-compose.deploy.yml", "projectName": "games-center" },
+  "port": { "default": 2567, "env": "PORT" },
+  "health": { "path": "/api/health", "timeoutSeconds": 120, "versionField": "version" },
+  "database": {
+    "required": true,
+    "engine": "postgres",
+    "description": "Games Center stores accounts, invite codes, feedback and game sessions in a Postgres database.",
+    "urlEnv": "DATABASE_URL",
+    "urlTemplate": "postgresql://{user}:{password}@{host}:{port}/{database}",
+    "defaultDatabase": "games_center",
+    "defaultUser": "games_center"
+  },
+  "migrations": { "listAsset": "migrations.txt" },
+  "env": [
+    { "name": "NODE_ENV", "fixed": "production" },
+    {
+      "name": "BASE_PATH",
+      "description": "The sub-path the application is served under (the Apache ProxyPass prefix).",
+      "default": "/game-center/",
+      "validate": "^/([a-z0-9._~-]+/)*$",
+      "group": "basic"
+    },
+    {
+      "name": "JWT_SECRET",
+      "description": "Signing key for the client/server authentication tokens.",
+      "rotationWarning": "After the change every logged-in user has to log in again.",
+      "secret": true,
+      "required": true,
+      "generate": { "bytes": 48 },
+      "minLength": 32,
+      "group": "basic"
+    },
+    {
+      "name": "ENABLED_GAMES",
+      "description": "Comma-separated ids of the games to offer (dama, hotel, ramses, gwent, gazdalkodj-okosan).",
+      "default": "dama,hotel,ramses,gwent",
+      "validate": "^[a-z-]+(,[a-z-]+)*$",
+      "group": "advanced"
+    }
+  ],
+  "proxy": {
+    "note": "Into the Apache VirtualHost :443 block (needs mod_proxy, mod_proxy_http and mod_proxy_wstunnel; the installer does not change Apache):",
+    "snippet": "ProxyPass \"{basePath}\" \"http://127.0.0.1:{port}/\" upgrade=websocket\nProxyPassReverse \"{basePath}\" \"http://127.0.0.1:{port}/\"\nProxyPreserveHost On"
+  },
+  "postInstall": [
+    "Reload Apache after adding the proxy block: apache2ctl configtest && systemctl reload apache2",
+    "The seed creates the invite code FAMILY2026 on every start; the first registration uses it."
+  ],
+  "keep": 3
+}

@@ -2,6 +2,8 @@
 node_modules/
 dist/
 build/
+# assembled release assets (scripts/build-release-assets.ts)
+release/
 .env
 .env.local
 

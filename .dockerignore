@@ -9,3 +9,4 @@ assets
 .playwright-mcp
 .claude
 *.md
+release

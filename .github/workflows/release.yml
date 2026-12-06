@@ -1,0 +1,62 @@
+name: Release
+
+# A tag like v0.1.0 runs the whole CI first. Only if it is green is the image built and a release
+# created with exactly the five assets the Installer expects (docs/installer-kompatibilitas-specifikacio.md
+# §3.4): deploy.json, docker-compose.deploy.yml, image.tar.gz, migrations.txt, SHA256SUMS.
+# A tag with a suffix (v0.1.0-rc.1) becomes a pre-release.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Prepare the assets (the tag must match package.json)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(npx tsx scripts/build-release-assets.ts prepare "$TAG" release)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the image
+        run: |
+          docker build --build-arg APP_VERSION="$VERSION" -t "games-center:$VERSION" .
+          docker save "games-center:$VERSION" | gzip > release/image.tar.gz
+
+      - name: Checksums
+        run: |
+          npx tsx scripts/build-release-assets.ts sums release
+          cd release
+          sha256sum --check SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          gh release create "$TAG" \
+            release/deploy.json release/docker-compose.deploy.yml release/image.tar.gz \
+            release/migrations.txt release/SHA256SUMS \
+            --title "$TAG" --generate-notes --verify-tag $flags

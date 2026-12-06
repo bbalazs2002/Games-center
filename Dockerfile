@@ -1,4 +1,5 @@
-# Two-stage build — see docs/deployment-specifikacio.md §5. The `build`
+# Two-stage build — see docs/deployment-specifikacio.md §5 and
+# docs/installer-kompatibilitas-specifikacio.md §3.3. The `build`
 # stage needs every devDependency (tsc/vite/prisma generate); the `runtime`
 # stage only needs production deps, since the server runs straight from
 # source via tsx (same as `npm run server:dev`, no separate server-build
@@ -12,21 +13,20 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-# VITE_ENABLED_GAMES/VITE_BASE_PATH are baked into the client bundle at BUILD
-# time (Vite has no runtime env access in the browser) — see
-# docs/deployment-specifikacio.md §7/§8. Passed as build args, not committed.
-ARG ENABLED_GAMES=""
-ARG VITE_BASE_PATH="/"
-ARG VITE_SERVER_URL=""
-ENV ENABLED_GAMES=$ENABLED_GAMES
-ENV VITE_BASE_PATH=$VITE_BASE_PATH
-ENV VITE_SERVER_URL=$VITE_SERVER_URL
+# No build-time configuration: the sub-path (BASE_PATH) and the enabled games (ENABLED_GAMES)
+# are runtime env vars the server injects into index.html — see
+# docs/installer-kompatibilitas-specifikacio.md §3.1 — so ONE image fits every installation.
 RUN npx prisma generate
 RUN npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+# Baked in by the release build (`--build-arg APP_VERSION=1.2.3`): /api/health reports it and the
+# installer compares it with the release it just started. The compose file's APP_VERSION only
+# selects the image tag, it never reaches the container's environment.
+ARG APP_VERSION=unknown
+ENV APP_VERSION=$APP_VERSION
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev

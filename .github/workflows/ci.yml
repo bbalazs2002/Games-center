@@ -5,6 +5,8 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+  # Reused by release.yml, so a tag runs the exact same checks.
+  workflow_call:
 
 jobs:
   build-and-test:
